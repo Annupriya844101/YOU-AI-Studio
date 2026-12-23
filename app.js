@@ -1,7 +1,14 @@
 const STORE_KEY="you-ai-studio-v1";
 const state=(()=>{try{const s=JSON.parse(localStorage.getItem(STORE_KEY))||{};return{projects:s.projects||[],clients:s.clients||[],plans:s.plans||[],contents:s.contents||[],invoices:s.invoices||[],settings:s.settings||{},orders:s.orders||[],payments:s.payments||[],productionTasks:s.productionTasks||[]}}catch{return{projects:[],clients:[],plans:[],contents:[],invoices:[],settings:{},orders:[]}}})();
 const $=id=>document.getElementById(id);
-const save=()=>{localStorage.setItem(STORE_KEY,JSON.stringify(state));render();};
+const save=()=>{localStorage.setItem(STORE_KEY,JSON.stringify(state));
+$("aiGatewayUrl").value=localStorage.getItem("youAiGatewayUrl")||"";
+function gatewayCall(prompt){const url=$("aiGatewayUrl").value.trim();if(!url)throw new Error("Enter the gateway URL");return fetch(url.replace(/\/$/,""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||("Gateway error "+r.status));return d})}
+$("saveGateway").onclick=()=>{const url=$("aiGatewayUrl").value.trim();try{if(url&&!/^https:\/\//i.test(url))throw new Error("Use an https:// URL");localStorage.setItem("youAiGatewayUrl",url);$("gatewayStatus").textContent=url?"Saved":"Not configured";toast("Gateway setting saved")}catch(e){toast(e.message)}};
+$("testGateway").onclick=async()=>{try{$("gatewayStatus").textContent="Testing…";const d=await gatewayCall("Reply with exactly: YOU AI Studio gateway connected.");$("gatewayStatus").textContent="Connected ✓";$("assistantOutput").textContent=d.text;toast("Gemini gateway connected")}catch(e){$("gatewayStatus").textContent="Failed";$("assistantOutput").textContent=e.message;toast(e.message)}};
+$("runAssistant").onclick=async()=>{const prompt=$("assistantPrompt").value.trim();if(!prompt)return toast("Enter a task for Gemini");const b=$("runAssistant"),label=b.textContent;b.disabled=true;b.textContent="Thinking…";$("assistantOutput").textContent="Gemini is working…";try{const d=await gatewayCall("You are the AI assistant inside YOU AI Studio, a creator and small-business workspace. Help with practical plans, scripts, content calendars, client proposals and business analysis. Do not claim to execute external actions. Never send messages, publish, spend money, delete data or change accounts. Ask for confirmation before any consequential action. For medical content, be cautious and flag clinical claims for qualified review. User task: "+prompt);$("assistantOutput").textContent=d.text;toast("AI response ready")}catch(e){$("assistantOutput").textContent=e.message;toast("AI request failed")}finally{b.disabled=false;b.textContent=label}};
+
+render();};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
 function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";setTimeout(()=>t.style.display="none",2200)}
@@ -27,13 +34,11 @@ $("addClient").onclick=()=>{const name=$("clientName").value.trim(),fee=Number($
 $("addPlan").onclick=()=>{const title=$("planTitle").value.trim();if(!title)return toast("Enter a video idea");state.plans.push({id:Date.now(),title,platform:$("planPlatform").value,date:$("planDate").value});$("planTitle").value="";save();toast("Added to planner")};
 let aiBusy=false;
 async function callGemini(prompt){
- const key=$("aiApiKey").value.trim(); if(!key) throw new Error("Paste your Gemini API key first");
- const endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="+encodeURIComponent(key);
- const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:1800}})});
- const data=await res.json().catch(()=>({})); if(!res.ok) throw new Error(data.error?.message||("Gemini error "+res.status));
- const out=data.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim(); if(!out) throw new Error("No text returned by Gemini"); return out;
+ const gateway=(localStorage.getItem("youAiGatewayUrl")||"").trim();if(!gateway)throw new Error("Set your Secure AI Gateway URL in the AI Assistant tab first");
+ const res=await fetch(gateway.replace(/\/$/,""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})});
+ const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||("AI gateway error "+res.status));if(!data.text)throw new Error("Gateway returned no AI text");return data.text;
 }
-function showAiError(message){const box=$("aiError");box.style.display="block";box.textContent="AI connection error:\n"+message+"\n\nCheck: API key validity, Gemini API access, quota/billing and internet connection.";} $("testAi").onclick=async()=>{const box=$("aiError");box.style.display="none";box.textContent="";$("aiStatus").textContent="Connecting…";try{await callGemini("Reply exactly: Connected");$("aiStatus").textContent="Connected ✓";box.style.display="block";box.textContent="Connection successful. Gemini is ready.";toast("Gemini connection successful")}catch(e){$("aiStatus").textContent="Connection failed";showAiError(e.message);toast("Connection failed. See error details below.")}};
+ $("testAi").onclick=async()=>{const box=$("aiError");box.style.display="none";box.textContent="";$("aiStatus").textContent="Connecting…";try{await callGemini("Reply exactly: Connected");$("aiStatus").textContent="Connected ✓";box.style.display="block";box.textContent="Connection successful. Gemini is ready.";toast("Gemini connection successful")}catch(e){$("aiStatus").textContent="Connection failed";showAiError(e.message);toast("Connection failed. See error details below.")}};
 $("makeScript").onclick=async()=>{
  const topic=$("scriptTopic").value.trim(),niche=$("scriptNiche").value.trim()||"general audience",lang=$("scriptLang").value,dur=Number($("scriptDuration").value),tone=$("scriptTone").value;
  if(!topic)return toast("Enter a topic"); if(aiBusy)return; aiBusy=true; const btn=$("makeScript"),label=btn.textContent; btn.disabled=true;btn.textContent="Generating…";
