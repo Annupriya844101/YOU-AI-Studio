@@ -1,7 +1,7 @@
 {
   "appId": "com.youma.studio",
   "appName": "YOU AI Studio",
-  "webDir": ".",
+  "webDir": "www",
   "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https"
