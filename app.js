@@ -33,9 +33,11 @@ $("createCompleteVideo").onclick=async()=>{
   $("videoStatus").textContent="Step 2/3 · Generating AI voice…";
   const voice=await gatewayCall("",{mode:"tts",text:pack.narration,language:$("videoLanguage").value});
   if(!voice.audio)throw new Error("Gemini TTS returned no audio. "+(voice.error||""));
-  const binary=atob(voice.audio),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  const binary=atob(voice.audio),rawBytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)rawBytes[i]=binary.charCodeAt(i);
+  let audioBytes=rawBytes.buffer;
+  if(!String(voice.mimeType||"").includes("wav")){const wav=new ArrayBuffer(44+rawBytes.length),view=new DataView(wav);const put=(o,s)=>{for(let i=0;i<s.length;i++)view.setUint8(o+i,s.charCodeAt(i))};put(0,"RIFF");view.setUint32(4,36+rawBytes.length,true);put(8,"WAVE");put(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,24000,true);view.setUint32(28,48000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);put(36,"data");view.setUint32(40,rawBytes.length,true);new Uint8Array(wav,44).set(rawBytes);audioBytes=wav;}
   videoAudioContext=new (window.AudioContext||window.webkitAudioContext)();await videoAudioContext.resume();
-  videoAudioBuffer=await videoAudioContext.decodeAudioData(bytes.buffer);
+  videoAudioBuffer=await videoAudioContext.decodeAudioData(audioBytes);
   $("playNarration").disabled=false;$("renderVideo").disabled=false;
   $("videoStatus").textContent="Step 3/3 · Rendering video with voice…";
   await renderVideoNow(pack.scenes,videoAudioBuffer);
