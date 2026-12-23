@@ -2,8 +2,8 @@
 
 Mobile-first creator-business workspace. Built to be usable from an Android phone and packaged as a PWA or Android APK.
 
-## MVP features (v0.9.0)
-- Google Gemini 2.5 Flash AI script generation using a user-supplied API key
+## MVP features (v0.9.1)
+- Google Gemini 3.5 Flash-Lite AI script generation using a user-supplied API key
 - AI connection test and clear error feedback
 - Shorts/Reels idea planner
 - Transcript-to-SRT formatter and download
@@ -37,4 +37,4 @@ The first build creates the Android wrapper in the CI workspace. It does not com
 - Do not put API keys in frontend code or commit them to this public repository.
 
 ## Version
-0.9.0
+0.9.1
