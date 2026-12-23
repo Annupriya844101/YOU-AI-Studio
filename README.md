@@ -2,13 +2,15 @@
 
 Mobile-first creator-business workspace. Built to be usable from an Android phone and packaged as a PWA or Android APK.
 
-## MVP features (v0.1.0)
+## MVP features (v0.2.0)
 - Script draft generator (Hindi, Hinglish, English; template-based, no external AI API yet)
 - Shorts/Reels idea planner
 - Transcript-to-SRT formatter and download
 - Project tracker
 - Client, fee, received and pending payment tracker
 - Local browser storage and offline app-shell caching
+- Production Studio: script-to-shot-list workflow and device voice preview
+- JSON backup and restore for local workspace data
 - GitHub Actions workflow for a debug Android APK
 
 ## Run locally
@@ -24,6 +26,9 @@ The first build creates the Android wrapper in the CI workspace. It does not com
 
 ## Important limitations
 - The script writer currently uses local templates. It is not connected to a generative AI model.
+- Voice preview uses device/browser speech synthesis; it does not export audio.
+- Shot lists are production prompts, not generated video footage.
+- Backup/restore is manual JSON export/import; cloud sync is not available.
 - Subtitle tool formats supplied text; it does not transcribe audio.
 - Project/client data is stored in this browser's local storage on this device. It is not synced or backed up to a server.
 - This APK workflow creates a debug APK for testing. Production distribution and reliable in-place upgrades need a protected, persistent Android signing key and release workflow.
