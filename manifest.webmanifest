@@ -1,7 +1,7 @@
 {
   "name": "YOU AI Studio",
   "short_name": "YOU AI",
-  "description": "AI-powered creator business workspace",
+  "description": "YOU AI Studio v0.2.0 creator production and business workspace",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
