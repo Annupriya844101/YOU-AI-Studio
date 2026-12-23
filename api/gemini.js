@@ -11,7 +11,24 @@ module.exports = async function handler(req, res) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return res.status(503).json({ error: "Vercel environment variable GEMINI_API_KEY is missing" });
 
+  const mode = req.body?.mode || "text";
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
+  if (mode === "tts") {
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!text || text.length > 12000) return res.status(400).json({ error: "Narration text required (maximum 12000 characters)" });
+    try {
+      const ttsModel = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
+      const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(ttsModel) + ":generateContent?key=" + encodeURIComponent(apiKey), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Read this narration naturally and clearly in " + (req.body?.language || "Hinglish") + ". " + text }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } })
+      });
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) return res.status(upstream.status).json({ error: data.error?.message || "Gemini voice generation failed", status: upstream.status });
+      const audio = data.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data)?.inlineData?.data;
+      if (!audio) return res.status(502).json({ error: "Gemini TTS returned no audio data" });
+      return res.status(200).json({ audio, model: ttsModel, mimeType: "audio/wav" });
+    } catch (error) { return res.status(502).json({ error: error.message || "TTS request failed" }); }
+  }
   if (!prompt || prompt.length > 24000) {
     return res.status(400).json({ error: "Prompt required (maximum 24000 characters)" });
   }
