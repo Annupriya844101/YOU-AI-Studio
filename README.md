@@ -2,8 +2,9 @@
 
 Mobile-first creator-business workspace. Built to be usable from an Android phone and packaged as a PWA or Android APK.
 
-## MVP features (v0.8.0)
-- Script draft generator (Hindi, Hinglish, English; template-based, no external AI API yet)
+## MVP features (v0.9.0)
+- Google Gemini 2.5 Flash AI script generation using a user-supplied API key
+- AI connection test and clear error feedback
 - Shorts/Reels idea planner
 - Transcript-to-SRT formatter and download
 - Project tracker
@@ -26,7 +27,7 @@ Serve this folder with any static web server. Opening `index.html` directly work
 The first build creates the Android wrapper in the CI workspace. It does not commit generated Android platform files back to the repository.
 
 ## Important limitations
-- The script writer currently uses local templates. It is not connected to a generative AI model.
+- Gemini calls require internet and a Google AI Studio API key. The key is entered at runtime and is not saved in app storage or backups. This direct client connection is intended for personal testing; do not distribute an APK containing your own key.
 - Voice preview uses device/browser speech synthesis; it does not export audio.
 - Shot lists are production prompts, not generated video footage.
 - Backup/restore is manual JSON export/import; cloud sync is not available.
@@ -36,4 +37,4 @@ The first build creates the Android wrapper in the CI workspace. It does not com
 - Do not put API keys in frontend code or commit them to this public repository.
 
 ## Version
-0.1.0
+0.9.0
