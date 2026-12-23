@@ -38,3 +38,12 @@ The first build creates the Android wrapper in the CI workspace. It does not com
 
 ## Version
 0.9.1
+
+
+## v1.0.0 — Secure Gemini gateway
+- Added Cloudflare Worker backend (`worker.js`) and Wrangler configuration (`wrangler.toml`).
+- Gemini API key is stored as a Cloudflare Worker secret, not inside the Android app.
+- Added AI Assistant command center and configurable gateway URL.
+- Script Writer now routes requests through the secure gateway.
+- Deployment: install Wrangler, run `npx wrangler login`, `npx wrangler secret put GEMINI_API_KEY`, then `npx wrangler deploy`. Set the returned Worker URL in AI Assistant. Restrict `ALLOWED_ORIGIN` to your app's hosted origin where applicable.
+- This release provides the secure gateway and assistant foundation; external actions such as publishing, messaging and payments are not automatically executed. Add dedicated integrations and explicit confirmation before enabling them.
