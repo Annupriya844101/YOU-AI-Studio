@@ -1,0 +1,7 @@
+name = "you-ai-studio-gemini"
+main = "worker.js"
+compatibility_date = "2026-12-23"
+
+[vars]
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+# After you host the app, set ALLOWED_ORIGIN to its exact https origin.
