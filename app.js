@@ -16,54 +16,47 @@ $("testGateway").onclick=async()=>{try{$("gatewayStatus").textContent="Testing�
 $("runAssistant").onclick=async()=>{const prompt=$("assistantPrompt").value.trim();if(!prompt)return toast("Enter a task for Gemini");const b=$("runAssistant"),label=b.textContent;b.disabled=true;b.textContent="Thinking…";$("assistantOutput").textContent="Gemini is working…";try{const d=await gatewayCall("You are the AI assistant inside YOU AI Studio, a creator and small-business workspace. Help with practical plans, scripts, content calendars, client proposals and business analysis. Do not claim to execute external actions. Never send messages, publish, spend money, delete data or change accounts. Ask for confirmation before any consequential action. For medical content, be cautious and flag clinical claims for qualified review. User task: "+prompt);if(!d.text)throw new Error("Gateway returned no AI text");$("assistantOutput").textContent=d.text;toast("AI response ready")}catch(e){$("assistantOutput").textContent=e.message;toast("AI request failed")}finally{b.disabled=false;b.textContent=label}};
 
 // AI Video Generator — Gemini storyboard + on-device animated WebM renderer.
-let renderedVideoUrl="";
+let renderedVideoUrl="",videoNarration="";
 function parseVideoScenes(raw){
- const cleaned=raw.replace(/```(?:json)?/gi,"").replace(/```/g,"").trim();
- const first=cleaned.indexOf("[");
- const last=cleaned.lastIndexOf("]");
- if(first>=0&&last>first){try{const arr=JSON.parse(cleaned.slice(first,last+1));if(Array.isArray(arr))return arr.map(x=>({title:String(x.title||"Scene"),text:String(x.text||x.narration||""),visual:String(x.visual||"")})).filter(x=>x.text).slice(0,8)}catch{}}
- return cleaned.split(/\n+/).map(x=>x.replace(/^\s*[-*\d.)]+\s*/,"").trim()).filter(Boolean).slice(0,8).map((text,i)=>({title:"Scene "+(i+1),text,visual:""}));
+ const cleaned=String(raw).replace(/```(?:json)?/gi,"").replace(/```/g,"").trim();
+ const first=cleaned.indexOf("{"),last=cleaned.lastIndexOf("}");
+ if(first>=0&&last>first){try{const obj=JSON.parse(cleaned.slice(first,last+1));return {script:String(obj.script||""),narration:String(obj.narration||obj.script||""),scenes:Array.isArray(obj.scenes)?obj.scenes.map(x=>({title:String(x.title||"Scene"),text:String(x.text||""),visual:String(x.visual||"")})).filter(x=>x.text).slice(0,10):[]}}catch{}}
+ throw new Error("AI response format was invalid. Please generate again.");
 }
-$("makeVideoScenes").onclick=async()=>{
- const prompt=$("videoPrompt").value.trim();if(!prompt)return toast("Enter a video topic");
- const b=$("makeVideoScenes");b.disabled=true;b.textContent="Creating scenes…";$("videoStatus").textContent="Gemini is creating the storyboard…";
+$("createCompleteVideo").onclick=async()=>{
+ const topic=$("videoPrompt").value.trim();if(!topic)return toast("Pehle video topic likho");
+ const btn=$("createCompleteVideo");btn.disabled=true;btn.textContent="Creating script, scenes & video…";$("videoStatus").textContent="Step 1/2 · Gemini is writing your complete video package…";
  try{
-  const raw=await callGemini("Create a short-video storyboard. Return ONLY valid JSON array with 4 to 6 objects. Each object must have title, text (short on-screen sentence, max 12 words), and visual (simple visual direction). Language: "+$("videoLanguage").value+". Topic: "+prompt+". Visual style: "+$("videoStyle").value+". Duration: "+$("videoDuration").value+" seconds. Make the first scene a hook and last scene a call to action. No markdown fences. For medical content, avoid diagnosis/treatment claims and add cautious general education only.");
-  const scenes=parseVideoScenes(raw);if(!scenes.length)throw new Error("Gemini did not return usable scenes. Try again.");
-  $("videoScenes").value=JSON.stringify(scenes,null,2);$("renderVideo").disabled=false;$("videoStatus").textContent=scenes.length+" AI scenes ready. Edit if needed, then render.";toast("AI storyboard ready");
- }catch(e){$("videoStatus").textContent="AI scene generation failed: "+e.message;toast("Could not generate scenes")}
- finally{b.disabled=false;b.textContent="✦ Generate AI scenes"}
+  const raw=await callGemini("You are a short-form video producer. Return ONLY valid JSON object with keys script, narration, scenes. scenes must be an array of 4-8 objects with title, text (short on-screen text), visual (visual direction). Write a complete spoken script and narration in "+$("videoLanguage").value+". Topic: "+topic+". Target duration: "+$("videoDuration").value+" seconds. Style: "+$("videoStyle").value+". Include hook, clear useful explanation, scene transitions and CTA. Keep spoken narration realistic for the duration. No markdown. Do not invent facts. If medical topic, use cautious educational language, no diagnosis or prescription, flag clinical review.");
+  const pack=parseVideoScenes(raw);if(!pack.scenes.length||!pack.script)throw new Error("Gemini response missed script or scenes");
+  videoNarration=pack.narration;$("videoScript").value=pack.script;$("videoScenes").value=JSON.stringify(pack.scenes,null,2);
+  $("playNarration").disabled=false;$("renderVideo").disabled=false;
+  $("videoStatus").textContent="Step 2/2 · Script and scenes ready. Rendering video on your phone…";
+  await renderVideoNow(pack.scenes);
+  toast("Complete video package ready");
+ }catch(e){$("videoStatus").textContent="Could not complete: "+e.message;toast(e.message)}
+ finally{btn.disabled=false;btn.textContent="✦ Create Everything Automatically"}
 };
-$("renderVideo").onclick=async()=>{
- let scenes;try{scenes=parseVideoScenes($("videoScenes").value);if(!scenes.length)throw new Error("Generate or paste scenes first")}catch(e){return toast(e.message)}
+async function renderVideoNow(scenes){
  const canvas=document.createElement("canvas");canvas.width=720;canvas.height=1280;const ctx=canvas.getContext("2d");
- const duration=Number($("videoDuration").value)||30,sceneMs=duration*1000/scenes.length;
- const stream=canvas.captureStream(24);let mime="video/webm;codecs=vp9";if(!MediaRecorder.isTypeSupported(mime))mime="video/webm";
- if(!window.MediaRecorder||!MediaRecorder.isTypeSupported(mime)){stream.getTracks().forEach(t=>t.stop());return toast("This browser does not support WebM video rendering")}
- const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000}),chunks=[];
- recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const duration=Number($("videoDuration").value)||30,sceneMs=duration*1000/scenes.length,fps=24;
+ if(!canvas.captureStream||!window.MediaRecorder)throw new Error("Video rendering is not supported in this browser. Try Chrome.");
+ const stream=canvas.captureStream(fps);let mime="video/webm;codecs=vp9";if(!MediaRecorder.isTypeSupported(mime))mime="video/webm";
+ if(!MediaRecorder.isTypeSupported(mime)){stream.getTracks().forEach(t=>t.stop());throw new Error("WebM export is not supported on this device")}
+ const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2200000}),chunks=[];
+ recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
  const done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=()=>reject(new Error("Video rendering failed"))});
- const palette=$("videoStyle").value;const colors=palette==="Cinematic dark"?["#101326","#251d42"]:palette==="Minimal pastel"?["#d9e8f3","#e9ddf4"]:palette==="Clean medical education"?["#082b3a","#126b70"]:["#17143a","#553b91"];
+ const style=$("videoStyle").value,colors=style==="Cinematic dark"?["#101326","#251d42"]:style==="Minimal pastel"?["#d9e8f3","#e9ddf4"]:style==="Clean medical education"?["#082b3a","#126b70"]:["#17143a","#553b91"];
  function wrap(text,max){const words=String(text).split(/\s+/),lines=[];let line="";for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>max&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);return lines}
- function draw(t){
-  const idx=Math.min(scenes.length-1,Math.floor(t/sceneMs)),scene=scenes[idx],local=(t%sceneMs)/sceneMs;
-  const grad=ctx.createLinearGradient(0,0,720,1280);grad.addColorStop(0,colors[0]);grad.addColorStop(1,colors[1]);ctx.fillStyle=grad;ctx.fillRect(0,0,720,1280);
-  ctx.globalAlpha=.16;ctx.fillStyle="#ffffff";ctx.beginPath();ctx.arc(610,180+Math.sin(t/900)*25,190,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
-  ctx.fillStyle="#ffffff";ctx.font="700 26px system-ui";ctx.fillText("YOU AI STUDIO",48,76);
-  ctx.fillStyle="#b7c8ff";ctx.font="600 22px system-ui";ctx.fillText("SCENE "+String(idx+1).padStart(2,"0")+" / "+String(scenes.length).padStart(2,"0"),48,142);
-  ctx.fillStyle="#ffffff";ctx.font="800 54px system-ui";const lines=wrap(scene.text,610);const lineHeight=68;const startY=570-(lines.length*lineHeight)/2+Math.sin(local*Math.PI)*12;
-  lines.forEach((line,i)=>ctx.fillText(line,48,startY+i*lineHeight));
-  if(scene.title){ctx.fillStyle="#70e4dc";ctx.font="600 25px system-ui";ctx.fillText(scene.title.slice(0,38),48,930)}
-  ctx.fillStyle="rgba(255,255,255,.25)";ctx.fillRect(48,1160,624,8);ctx.fillStyle="#70e4dc";ctx.fillRect(48,1160,624*((idx+local)/scenes.length),8);
-  ctx.fillStyle="#ffffff";ctx.font="500 20px system-ui";ctx.fillText("Follow for more",48,1210);
- }
- const fps=24,totalFrames=Math.ceil(duration*fps);let frame=0;
- $("videoStatus").textContent="Rendering on your phone… keep this tab open.";
- recorder.start();
- await new Promise(resolve=>{const tick=()=>{draw(frame/fps*1000);frame++;if(frame<=totalFrames){$("videoStatus").textContent="Rendering video… "+Math.min(100,Math.round(frame/totalFrames*100))+"%";setTimeout(tick,1000/fps)}else{recorder.stop();resolve()}};tick()});
- try{const blob=await done;if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);renderedVideoUrl=URL.createObjectURL(blob);$("videoPreview").src=renderedVideoUrl;$("downloadVideo").disabled=false;$("videoStatus").textContent="Video ready · "+(blob.size/1024/1024).toFixed(1)+" MB · WebM";toast("Video rendered successfully")}catch(e){$("videoStatus").textContent=e.message;toast(e.message)}finally{stream.getTracks().forEach(t=>t.stop())}
-};
-$("downloadVideo").onclick=()=>{if(!renderedVideoUrl)return toast("Render a video first");const a=document.createElement("a");a.href=renderedVideoUrl;a.download="you-ai-studio-video.webm";a.click()};
+ function draw(ms){const idx=Math.min(scenes.length-1,Math.floor(ms/sceneMs)),sc=scenes[idx],local=(ms%sceneMs)/sceneMs;const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,colors[0]);g.addColorStop(1,colors[1]);ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);ctx.globalAlpha=.15;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(600,210+Math.sin(ms/800)*25,170,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle="#fff";ctx.font="700 27px system-ui";ctx.fillText("YOU AI STUDIO",48,78);ctx.fillStyle="#a9e8e4";ctx.font="600 22px system-ui";ctx.fillText("SCENE "+(idx+1)+" / "+scenes.length,48,145);ctx.fillStyle="#fff";ctx.font="800 52px system-ui";const lines=wrap(sc.text,620),lh=66,sy=580-lines.length*lh/2+Math.sin(local*Math.PI)*10;lines.forEach((line,i)=>ctx.fillText(line,48,sy+i*lh));ctx.fillStyle="#70e4dc";ctx.font="600 25px system-ui";ctx.fillText(String(sc.title||"").slice(0,38),48,950);ctx.fillStyle="rgba(255,255,255,.25)";ctx.fillRect(48,1160,624,8);ctx.fillStyle="#70e4dc";ctx.fillRect(48,1160,624*((idx+local)/scenes.length),8);ctx.fillStyle="#fff";ctx.font="500 20px system-ui";ctx.fillText("Follow for more",48,1210)}
+ const total=Math.ceil(duration*fps);let frame=0;$("videoStatus").textContent="Rendering video… 0%";recorder.start();
+ await new Promise(resolve=>{const tick=()=>{draw(frame/fps*1000);frame++;if(frame<=total){$("videoStatus").textContent="Rendering video… "+Math.min(100,Math.round(frame/total*100))+"%";setTimeout(tick,1000/fps)}else{recorder.stop();resolve()}};tick()});
+ try{const blob=await done;if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);renderedVideoUrl=URL.createObjectURL(blob);$("videoPreview").src=renderedVideoUrl;$("downloadVideo").disabled=false;$("videoStatus").textContent="Video ready · "+(blob.size/1024/1024).toFixed(1)+" MB · WebM"}finally{stream.getTracks().forEach(t=>t.stop())}
+}
+$("renderVideo").onclick=async()=>{try{const p=parseVideoScenes(JSON.stringify({script:$("videoScript").value,narration:videoNarration,scenes:JSON.parse($("videoScenes").value)}));await renderVideoNow(p.scenes);toast("Video rendered")}catch(e){$("videoStatus").textContent=e.message;toast(e.message)}};
+$("playNarration").onclick=()=>{if(!videoNarration)return toast("Generate video package first");if(!("speechSynthesis"in window))return toast("Text-to-speech not available");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(videoNarration);u.lang=$("videoLanguage").value==="Hindi"?"hi-IN":$("videoLanguage").value==="English"?"en-IN":"hi-IN";u.rate=0.95;speechSynthesis.speak(u)};
+$("stopNarration").onclick=()=>{if("speechSynthesis"in window)speechSynthesis.cancel()};
+$("downloadVideo").onclick=()=>{if(!renderedVideoUrl)return toast("Create video first");const a=document.createElement("a");a.href=renderedVideoUrl;a.download="you-ai-studio-complete-video.webm";a.click()};
 
 function showView(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===id));window.scrollTo({top:0,behavior:"smooth"})}
 // Robust delegated navigation: works for tabs and dashboard shortcuts.
