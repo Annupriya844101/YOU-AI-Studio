@@ -15,8 +15,16 @@ $("saveGateway").onclick=()=>{const url=$("aiGatewayUrl").value.trim();try{if(ur
 $("testGateway").onclick=async()=>{try{$("gatewayStatus").textContent="Testing…";const d=await gatewayCall("Reply with exactly: YOU AI Studio gateway connected.");$("gatewayStatus").textContent="Connected ✓";$("assistantOutput").textContent=d.text||"Gateway returned no AI text";toast("Gemini gateway connected")}catch(e){$("gatewayStatus").textContent="Failed";$("assistantOutput").textContent=e.message;toast(e.message)}};
 $("runAssistant").onclick=async()=>{const prompt=$("assistantPrompt").value.trim();if(!prompt)return toast("Enter a task for Gemini");const b=$("runAssistant"),label=b.textContent;b.disabled=true;b.textContent="Thinking…";$("assistantOutput").textContent="Gemini is working…";try{const d=await gatewayCall("You are the AI assistant inside YOU AI Studio, a creator and small-business workspace. Help with practical plans, scripts, content calendars, client proposals and business analysis. Do not claim to execute external actions. Never send messages, publish, spend money, delete data or change accounts. Ask for confirmation before any consequential action. For medical content, be cautious and flag clinical claims for qualified review. User task: "+prompt);if(!d.text)throw new Error("Gateway returned no AI text");$("assistantOutput").textContent=d.text;toast("AI response ready")}catch(e){$("assistantOutput").textContent=e.message;toast("AI request failed")}finally{b.disabled=false;b.textContent=label}};
 function showView(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===id));window.scrollTo({top:0,behavior:"smooth"})}
-document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
-document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.go)));
+// Robust delegated navigation: works for tabs and dashboard shortcuts.
+document.addEventListener("click",event=>{
+ const control=event.target.closest("[data-view],[data-go]");
+ if(!control)return;
+ const target=control.dataset.view||control.dataset.go;
+ if(!target||!document.getElementById(target))return;
+ event.preventDefault();
+ showView(target);
+});
+
 function render(){
 $("statProjects").textContent=state.projects.length;$("statClients").textContent=state.clients.length;
 $("statEarned").textContent=money(state.clients.reduce((a,c)=>a+Number(c.paid),0));
