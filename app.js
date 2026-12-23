@@ -5,10 +5,10 @@ const save=()=>{localStorage.setItem(STORE_KEY,JSON.stringify(state));};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=n=>"₹"+Number(n||0).toLocaleString("en-IN");
 function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";setTimeout(()=>t.style.display="none",2200)}
-function gatewayCall(prompt){
+function gatewayCall(prompt,extra={}){
  const url=$("aiGatewayUrl").value.trim();
  if(!url)throw new Error("Enter the gateway URL");
- return fetch((url.endsWith("/")?url.slice(0,-1):url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||("Gateway error "+r.status));return d});
+ return fetch((url.endsWith("/")?url.slice(0,-1):url),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,...extra})}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||("Gateway error "+r.status));return d});
 }
 $("aiGatewayUrl").value=localStorage.getItem("youAiGatewayUrl")||"";
 $("saveGateway").onclick=()=>{const url=$("aiGatewayUrl").value.trim();try{if(url&&!url.toLowerCase().startsWith("https://"))throw new Error("Use an https:// URL");localStorage.setItem("youAiGatewayUrl",url);$("gatewayStatus").textContent=url?"Saved":"Not configured";toast("Gateway setting saved")}catch(e){toast(e.message)}};
@@ -16,7 +16,7 @@ $("testGateway").onclick=async()=>{try{$("gatewayStatus").textContent="Testing�
 $("runAssistant").onclick=async()=>{const prompt=$("assistantPrompt").value.trim();if(!prompt)return toast("Enter a task for Gemini");const b=$("runAssistant"),label=b.textContent;b.disabled=true;b.textContent="Thinking…";$("assistantOutput").textContent="Gemini is working…";try{const d=await gatewayCall("You are the AI assistant inside YOU AI Studio, a creator and small-business workspace. Help with practical plans, scripts, content calendars, client proposals and business analysis. Do not claim to execute external actions. Never send messages, publish, spend money, delete data or change accounts. Ask for confirmation before any consequential action. For medical content, be cautious and flag clinical claims for qualified review. User task: "+prompt);if(!d.text)throw new Error("Gateway returned no AI text");$("assistantOutput").textContent=d.text;toast("AI response ready")}catch(e){$("assistantOutput").textContent=e.message;toast("AI request failed")}finally{b.disabled=false;b.textContent=label}};
 
 // AI Video Generator — Gemini storyboard + on-device animated WebM renderer.
-let renderedVideoUrl="",videoNarration="";
+let renderedVideoUrl="",videoNarration="",videoAudioBuffer=null,videoAudioContext=null;
 function parseVideoScenes(raw){
  const cleaned=String(raw).replace(/```(?:json)?/gi,"").replace(/```/g,"").trim();
  const first=cleaned.indexOf("{"),last=cleaned.lastIndexOf("}");
@@ -27,21 +27,27 @@ $("createCompleteVideo").onclick=async()=>{
  const topic=$("videoPrompt").value.trim();if(!topic)return toast("Pehle video topic likho");
  const btn=$("createCompleteVideo");btn.disabled=true;btn.textContent="Creating script, scenes & video…";$("videoStatus").textContent="Step 1/2 · Gemini is writing your complete video package…";
  try{
-  const raw=await callGemini("You are a short-form video producer. Return ONLY valid JSON object with keys script, narration, scenes. scenes must be an array of 4-8 objects with title, text (short on-screen text), visual (visual direction). Write a complete spoken script and narration in "+$("videoLanguage").value+". Topic: "+topic+". Target duration: "+$("videoDuration").value+" seconds. Style: "+$("videoStyle").value+". Include hook, clear useful explanation, scene transitions and CTA. Keep spoken narration realistic for the duration. No markdown. Do not invent facts. If medical topic, use cautious educational language, no diagnosis or prescription, flag clinical review.");
+  const raw=(await gatewayCall("You are a short-form video producer. Return ONLY valid JSON object with keys script, narration, scenes. scenes must be an array of 4-8 objects with title, text (short on-screen text), visual (visual direction). Write a complete spoken script and narration in "+$("videoLanguage").value+". Topic: "+topic+". Target duration: "+$("videoDuration").value+" seconds. Style: "+$("videoStyle").value+". Include hook, clear useful explanation, scene transitions and CTA. Keep spoken narration realistic for the duration. No markdown. Do not invent facts. If medical topic, use cautious educational language, no diagnosis or prescription, flag clinical review.")).text;
   const pack=parseVideoScenes(raw);if(!pack.scenes.length||!pack.script)throw new Error("Gemini response missed script or scenes");
   videoNarration=pack.narration;$("videoScript").value=pack.script;$("videoScenes").value=JSON.stringify(pack.scenes,null,2);
+  $("videoStatus").textContent="Step 2/3 · Generating AI voice…";
+  const voice=await gatewayCall("",{mode:"tts",text:pack.narration,language:$("videoLanguage").value});
+  if(!voice.audio)throw new Error("Gemini TTS returned no audio. "+(voice.error||""));
+  const binary=atob(voice.audio),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  videoAudioContext=new (window.AudioContext||window.webkitAudioContext)();await videoAudioContext.resume();
+  videoAudioBuffer=await videoAudioContext.decodeAudioData(bytes.buffer);
   $("playNarration").disabled=false;$("renderVideo").disabled=false;
-  $("videoStatus").textContent="Step 2/2 · Script and scenes ready. Rendering video on your phone…";
-  await renderVideoNow(pack.scenes);
+  $("videoStatus").textContent="Step 3/3 · Rendering video with voice…";
+  await renderVideoNow(pack.scenes,videoAudioBuffer);
   toast("Complete video package ready");
  }catch(e){$("videoStatus").textContent="Could not complete: "+e.message;toast(e.message)}
  finally{btn.disabled=false;btn.textContent="✦ Create Everything Automatically"}
 };
-async function renderVideoNow(scenes){
+async function renderVideoNow(scenes,audioBuffer=videoAudioBuffer){
  const canvas=document.createElement("canvas");canvas.width=720;canvas.height=1280;const ctx=canvas.getContext("2d");
- const duration=Number($("videoDuration").value)||30,sceneMs=duration*1000/scenes.length,fps=24;
+ const requestedDuration=Number($("videoDuration").value)||30,duration=Math.max(requestedDuration,audioBuffer?.duration||0),sceneMs=duration*1000/scenes.length,fps=24;
  if(!canvas.captureStream||!window.MediaRecorder)throw new Error("Video rendering is not supported in this browser. Try Chrome.");
- const stream=canvas.captureStream(fps);let mime="video/webm;codecs=vp9";if(!MediaRecorder.isTypeSupported(mime))mime="video/webm";
+ const videoStream=canvas.captureStream(fps);let stream=videoStream;if(audioBuffer){const audioDestination=videoAudioContext.createMediaStreamDestination();const audioSource=videoAudioContext.createBufferSource();audioSource.buffer=audioBuffer;audioSource.connect(audioDestination);stream=new MediaStream([...videoStream.getVideoTracks(),...audioDestination.stream.getAudioTracks()]);window.__youAiAudioSource=audioSource;}let mime="video/webm;codecs=vp9";if(!MediaRecorder.isTypeSupported(mime))mime="video/webm";
  if(!MediaRecorder.isTypeSupported(mime)){stream.getTracks().forEach(t=>t.stop());throw new Error("WebM export is not supported on this device")}
  const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2200000}),chunks=[];
  recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
@@ -49,13 +55,13 @@ async function renderVideoNow(scenes){
  const style=$("videoStyle").value,colors=style==="Cinematic dark"?["#101326","#251d42"]:style==="Minimal pastel"?["#d9e8f3","#e9ddf4"]:style==="Clean medical education"?["#082b3a","#126b70"]:["#17143a","#553b91"];
  function wrap(text,max){const words=String(text).split(/\s+/),lines=[];let line="";for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>max&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);return lines}
  function draw(ms){const idx=Math.min(scenes.length-1,Math.floor(ms/sceneMs)),sc=scenes[idx],local=(ms%sceneMs)/sceneMs;const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,colors[0]);g.addColorStop(1,colors[1]);ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);ctx.globalAlpha=.15;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(600,210+Math.sin(ms/800)*25,170,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle="#fff";ctx.font="700 27px system-ui";ctx.fillText("YOU AI STUDIO",48,78);ctx.fillStyle="#a9e8e4";ctx.font="600 22px system-ui";ctx.fillText("SCENE "+(idx+1)+" / "+scenes.length,48,145);ctx.fillStyle="#fff";ctx.font="800 52px system-ui";const lines=wrap(sc.text,620),lh=66,sy=580-lines.length*lh/2+Math.sin(local*Math.PI)*10;lines.forEach((line,i)=>ctx.fillText(line,48,sy+i*lh));ctx.fillStyle="#70e4dc";ctx.font="600 25px system-ui";ctx.fillText(String(sc.title||"").slice(0,38),48,950);ctx.fillStyle="rgba(255,255,255,.25)";ctx.fillRect(48,1160,624,8);ctx.fillStyle="#70e4dc";ctx.fillRect(48,1160,624*((idx+local)/scenes.length),8);ctx.fillStyle="#fff";ctx.font="500 20px system-ui";ctx.fillText("Follow for more",48,1210)}
- const total=Math.ceil(duration*fps);let frame=0;$("videoStatus").textContent="Rendering video… 0%";recorder.start();
+ const total=Math.ceil(duration*fps);let frame=0;$("videoStatus").textContent="Rendering video… 0%";recorder.start();if(audioBuffer)window.__youAiAudioSource.start(0);
  await new Promise(resolve=>{const tick=()=>{draw(frame/fps*1000);frame++;if(frame<=total){$("videoStatus").textContent="Rendering video… "+Math.min(100,Math.round(frame/total*100))+"%";setTimeout(tick,1000/fps)}else{recorder.stop();resolve()}};tick()});
- try{const blob=await done;if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);renderedVideoUrl=URL.createObjectURL(blob);$("videoPreview").src=renderedVideoUrl;$("downloadVideo").disabled=false;$("videoStatus").textContent="Video ready · "+(blob.size/1024/1024).toFixed(1)+" MB · WebM"}finally{stream.getTracks().forEach(t=>t.stop())}
+ try{const blob=await done;if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);renderedVideoUrl=URL.createObjectURL(blob);$("videoPreview").src=renderedVideoUrl;$("downloadVideo").disabled=false;$("videoStatus").textContent="Video ready · "+(blob.size/1024/1024).toFixed(1)+" MB · WebM"}finally{stream.getTracks().forEach(t=>t.stop());videoStream.getTracks().forEach(t=>t.stop())}
 }
-$("renderVideo").onclick=async()=>{try{const p=parseVideoScenes(JSON.stringify({script:$("videoScript").value,narration:videoNarration,scenes:JSON.parse($("videoScenes").value)}));await renderVideoNow(p.scenes);toast("Video rendered")}catch(e){$("videoStatus").textContent=e.message;toast(e.message)}};
-$("playNarration").onclick=()=>{if(!videoNarration)return toast("Generate video package first");if(!("speechSynthesis"in window))return toast("Text-to-speech not available");speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(videoNarration);u.lang=$("videoLanguage").value==="Hindi"?"hi-IN":$("videoLanguage").value==="English"?"en-IN":"hi-IN";u.rate=0.95;speechSynthesis.speak(u)};
-$("stopNarration").onclick=()=>{if("speechSynthesis"in window)speechSynthesis.cancel()};
+$("renderVideo").onclick=async()=>{try{const p=parseVideoScenes(JSON.stringify({script:$("videoScript").value,narration:videoNarration,scenes:JSON.parse($("videoScenes").value)}));await renderVideoNow(p.scenes,videoAudioBuffer);toast("Video rendered")}catch(e){$("videoStatus").textContent=e.message;toast(e.message)}};
+$("playNarration").onclick=async()=>{if(!videoAudioBuffer)return toast("Generate AI voice first");try{await videoAudioContext.resume();const src=videoAudioContext.createBufferSource();src.buffer=videoAudioBuffer;src.connect(videoAudioContext.destination);src.start()}catch(e){toast("Voice playback failed: "+e.message)}};
+$("stopNarration").onclick=()=>{if(videoAudioContext)videoAudioContext.suspend()};
 $("downloadVideo").onclick=()=>{if(!renderedVideoUrl)return toast("Create video first");const a=document.createElement("a");a.href=renderedVideoUrl;a.download="you-ai-studio-complete-video.webm";a.click()};
 
 function showView(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===id));document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===id));window.scrollTo({top:0,behavior:"smooth"})}
@@ -89,7 +95,7 @@ $("addPlan").onclick=()=>{const title=$("planTitle").value.trim();if(!title)retu
 let aiBusy=false;
 async function callGemini(prompt){
  const gateway=(localStorage.getItem("youAiGatewayUrl")||"").trim();if(!gateway)throw new Error("Set your Secure AI Gateway URL in the AI Assistant tab first");
- const res=await fetch(gateway.replace(/\/$/,""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})});
+ const res=await fetch(gateway.replace(/\/$/,""),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,...extra})});
  const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||("AI gateway error "+res.status));if(!data.text)throw new Error("Gateway returned no AI text");return data.text;
 }
  $("testAi").onclick=async()=>{const box=$("aiError");box.style.display="none";box.textContent="";$("aiStatus").textContent="Connecting…";try{await callGemini("Reply exactly: Connected");$("aiStatus").textContent="Connected ✓";box.style.display="block";box.textContent="Connection successful. Gemini is ready.";toast("Gemini connection successful")}catch(e){$("aiStatus").textContent="Connection failed";showAiError(e.message);toast("Connection failed. See error details below.")}};
@@ -119,10 +125,10 @@ $("businessName").value=state.settings.businessName||"";$("businessPhone").value
 render();
 // Gateway controls are initialized on page load (not only after a workspace save).
 $("aiGatewayUrl").value=localStorage.getItem("youAiGatewayUrl")||"";
-function gatewayCall(prompt){
+function gatewayCall(prompt,extra={}){
  const url=$("aiGatewayUrl").value.trim();
  if(!url)throw new Error("Enter the gateway URL");
-  return fetch(url.endsWith("/")?url.slice(0,-1):url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||("Gateway error "+r.status));return d});
+  return fetch(url.endsWith("/")?url.slice(0,-1):url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,...extra})}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||("Gateway error "+r.status));return d});
 }
 $("saveGateway").onclick=()=>{const url=$("aiGatewayUrl").value.trim();try{if(url&&!url.toLowerCase().startsWith("https://"))throw new Error("Use an https:// URL");localStorage.setItem("youAiGatewayUrl",url);$("gatewayStatus").textContent=url?"Saved":"Not configured";toast("Gateway setting saved")}catch(e){toast(e.message)}};
 $("testGateway").onclick=async()=>{try{$("gatewayStatus").textContent="Testing…";const d=await gatewayCall("Reply with exactly: YOU AI Studio gateway connected.");$("gatewayStatus").textContent="Connected ✓";$("assistantOutput").textContent=d.text||"Gateway returned no AI text";toast("Gemini gateway connected")}catch(e){$("gatewayStatus").textContent="Failed";$("assistantOutput").textContent=e.message;toast(e.message)}};
