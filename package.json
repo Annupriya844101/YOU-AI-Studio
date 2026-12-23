@@ -1,0 +1,17 @@
+{
+  "name": "you-ai-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "YOU AI Studio mobile-first creator workspace",
+  "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}
