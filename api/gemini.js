@@ -20,13 +20,13 @@ module.exports = async function handler(req, res) {
       const ttsModel = process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts";
       const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(ttsModel) + ":generateContent?key=" + encodeURIComponent(apiKey), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Read this narration naturally and clearly in " + (req.body?.language || "Hinglish") + ". " + text }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } })
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: text }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } })
       });
       const data = await upstream.json().catch(() => ({}));
       if (!upstream.ok) return res.status(upstream.status).json({ error: data.error?.message || "Gemini voice generation failed", status: upstream.status });
       const audio = data.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data)?.inlineData?.data;
       if (!audio) return res.status(502).json({ error: "Gemini TTS returned no audio data" });
-      return res.status(200).json({ audio, model: ttsModel, mimeType: "audio/wav" });
+      return res.status(200).json({ audio, model: ttsModel, mimeType: data.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data)?.inlineData?.mimeType || "audio/L16" });
     } catch (error) { return res.status(502).json({ error: error.message || "TTS request failed" }); }
   }
   if (!prompt || prompt.length > 24000) {
