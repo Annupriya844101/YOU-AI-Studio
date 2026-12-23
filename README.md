@@ -2,7 +2,7 @@
 
 Mobile-first creator-business workspace. Built to be usable from an Android phone and packaged as a PWA or Android APK.
 
-## MVP features (v0.6.0)
+## MVP features (v0.7.0)
 - Script draft generator (Hindi, Hinglish, English; template-based, no external AI API yet)
 - Shorts/Reels idea planner
 - Transcript-to-SRT formatter and download
@@ -11,7 +11,7 @@ Mobile-first creator-business workspace. Built to be usable from an Android phon
 - Local browser storage and offline app-shell caching
 - Production Studio: script-to-shot-list workflow and device voice preview
 - JSON backup and restore for local workspace data\n- Branded invoices with business profile, multiple line items and editable received amount
-- Print / save invoice as PDF\n- Client order manager with due dates, notes, order value and delivery status pipeline\n- Client WhatsApp contact field, pending-payment list and pre-filled manual WhatsApp reminders
+- Print / save invoice as PDF\n- Client order manager with due dates, notes, order value and delivery status pipeline\n- Client WhatsApp contact field, pending-payment list and pre-filled manual WhatsApp reminders\n- Business analytics for contracted, collected and outstanding amounts\n- Payment ledger with monthly collections, top clients and JSON backup/restore
 - GitHub Actions workflow for a debug Android APK
 
 ## Run locally
