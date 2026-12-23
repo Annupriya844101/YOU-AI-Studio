@@ -28,7 +28,7 @@ $("addPlan").onclick=()=>{const title=$("planTitle").value.trim();if(!title)retu
 let aiBusy=false;
 async function callGemini(prompt){
  const key=$("aiApiKey").value.trim(); if(!key) throw new Error("Paste your Gemini API key first");
- const endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(key);
+ const endpoint="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="+encodeURIComponent(key);
  const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.7,maxOutputTokens:1800}})});
  const data=await res.json().catch(()=>({})); if(!res.ok) throw new Error(data.error?.message||("Gemini error "+res.status));
  const out=data.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("").trim(); if(!out) throw new Error("No text returned by Gemini"); return out;
