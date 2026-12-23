@@ -1,0 +1,33 @@
+# YOU AI Studio
+
+Mobile-first creator-business workspace. Built to be usable from an Android phone and packaged as a PWA or Android APK.
+
+## MVP features (v0.1.0)
+- Script draft generator (Hindi, Hinglish, English; template-based, no external AI API yet)
+- Shorts/Reels idea planner
+- Transcript-to-SRT formatter and download
+- Project tracker
+- Client, fee, received and pending payment tracker
+- Local browser storage and offline app-shell caching
+- GitHub Actions workflow for a debug Android APK
+
+## Run locally
+Serve this folder with any static web server. Opening `index.html` directly works for the core tools; PWA install/offline features require HTTPS or localhost.
+
+## Android APK from GitHub
+1. Open the repository's **Actions** tab.
+2. Select **Build YOU AI Studio APK**.
+3. Tap **Run workflow** and wait for the workflow to finish.
+4. Open the successful run and download the `you-ai-studio-debug-apk` artifact.
+
+The first build creates the Android wrapper in the CI workspace. It does not commit generated Android platform files back to the repository.
+
+## Important limitations
+- The script writer currently uses local templates. It is not connected to a generative AI model.
+- Subtitle tool formats supplied text; it does not transcribe audio.
+- Project/client data is stored in this browser's local storage on this device. It is not synced or backed up to a server.
+- This APK workflow creates a debug APK for testing. Production distribution and reliable in-place upgrades need a protected, persistent Android signing key and release workflow.
+- Do not put API keys in frontend code or commit them to this public repository.
+
+## Version
+0.1.0
