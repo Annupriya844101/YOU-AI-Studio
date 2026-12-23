@@ -1,6 +1,6 @@
 {
   "name": "you-ai-studio",
-  "version": "0.9.2",
+  "version": "1.0.0",
   "private": true,
   "description": "YOU AI Studio mobile-first creator workspace",
   "scripts": {
