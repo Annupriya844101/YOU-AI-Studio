@@ -46,20 +46,71 @@ $("createCompleteVideo").onclick=async()=>{
  finally{btn.disabled=false;btn.textContent="✦ Create Everything Automatically"}
 };
 async function renderVideoNow(scenes,audioBuffer=videoAudioBuffer){
- const canvas=document.createElement("canvas");canvas.width=720;canvas.height=1280;const ctx=canvas.getContext("2d");
- const requestedDuration=Number($("videoDuration").value)||30,duration=Math.max(requestedDuration,audioBuffer?.duration||0),sceneMs=duration*1000/scenes.length,fps=24;
- if(!canvas.captureStream||!window.MediaRecorder)throw new Error("Video rendering is not supported in this browser. Try Chrome.");
- const videoStream=canvas.captureStream(fps);let stream=videoStream;if(audioBuffer){const audioDestination=videoAudioContext.createMediaStreamDestination();const audioSource=videoAudioContext.createBufferSource();audioSource.buffer=audioBuffer;audioSource.connect(audioDestination);stream=new MediaStream([...videoStream.getVideoTracks(),...audioDestination.stream.getAudioTracks()]);window.__youAiAudioSource=audioSource;}let mime="video/webm;codecs=vp9";if(!MediaRecorder.isTypeSupported(mime))mime="video/webm";
- if(!MediaRecorder.isTypeSupported(mime)){stream.getTracks().forEach(t=>t.stop());throw new Error("WebM export is not supported on this device")}
- const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2200000}),chunks=[];
- recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
- const done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=()=>reject(new Error("Video rendering failed"))});
- const style=$("videoStyle").value,colors=style==="Cinematic dark"?["#101326","#251d42"]:style==="Minimal pastel"?["#d9e8f3","#e9ddf4"]:style==="Clean medical education"?["#082b3a","#126b70"]:["#17143a","#553b91"];
- function wrap(text,max){const words=String(text).split(/\s+/),lines=[];let line="";for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>max&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);return lines}
- function draw(ms){const idx=Math.min(scenes.length-1,Math.floor(ms/sceneMs)),sc=scenes[idx],local=(ms%sceneMs)/sceneMs;const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,colors[0]);g.addColorStop(1,colors[1]);ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);ctx.globalAlpha=.15;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(600,210+Math.sin(ms/800)*25,170,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;ctx.fillStyle="#fff";ctx.font="700 27px system-ui";ctx.fillText("YOU AI STUDIO",48,78);ctx.fillStyle="#a9e8e4";ctx.font="600 22px system-ui";ctx.fillText("SCENE "+(idx+1)+" / "+scenes.length,48,145);ctx.fillStyle="#fff";ctx.font="800 52px system-ui";const lines=wrap(sc.text,620),lh=66,sy=580-lines.length*lh/2+Math.sin(local*Math.PI)*10;lines.forEach((line,i)=>ctx.fillText(line,48,sy+i*lh));ctx.fillStyle="#70e4dc";ctx.font="600 25px system-ui";ctx.fillText(String(sc.title||"").slice(0,38),48,950);ctx.fillStyle="rgba(255,255,255,.25)";ctx.fillRect(48,1160,624,8);ctx.fillStyle="#70e4dc";ctx.fillRect(48,1160,624*((idx+local)/scenes.length),8);ctx.fillStyle="#fff";ctx.font="500 20px system-ui";ctx.fillText("Follow for more",48,1210)}
- const total=Math.ceil(duration*fps);let frame=0;$("videoStatus").textContent="Rendering video… 0%";recorder.start();if(audioBuffer)window.__youAiAudioSource.start(0);
- await new Promise(resolve=>{const tick=()=>{draw(frame/fps*1000);frame++;if(frame<=total){$("videoStatus").textContent="Rendering video… "+Math.min(100,Math.round(frame/total*100))+"%";setTimeout(tick,1000/fps)}else{recorder.stop();resolve()}};tick()});
- try{const blob=await done;if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);renderedVideoUrl=URL.createObjectURL(blob);$("videoPreview").src=renderedVideoUrl;$("downloadVideo").disabled=false;$("videoStatus").textContent="Video ready · "+(blob.size/1024/1024).toFixed(1)+" MB · WebM"}finally{stream.getTracks().forEach(t=>t.stop());videoStream.getTracks().forEach(t=>t.stop())}
+ if(!Array.isArray(scenes)||!scenes.length)throw new Error("No scenes found. Generate the script again.");
+ const canvas=document.createElement("canvas");canvas.width=720;canvas.height=1280;
+ const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas is unavailable in this browser.");
+ if(!canvas.captureStream||!window.MediaRecorder)throw new Error("This browser cannot export video. Open the site in latest Chrome.");
+ const requestedDuration=Number($("videoDuration").value)||30;
+ const duration=Math.max(requestedDuration,Math.min(audioBuffer?.duration||0,180));
+ const sceneMs=duration*1000/scenes.length,fps=24;
+ const videoStream=canvas.captureStream(fps);
+ let stream=videoStream,audioSource=null;
+ if(audioBuffer){
+   if(!videoAudioContext)throw new Error("Audio engine is not ready. Generate the voice again.");
+   await videoAudioContext.resume();
+   const audioDestination=videoAudioContext.createMediaStreamDestination();
+   audioSource=videoAudioContext.createBufferSource();audioSource.buffer=audioBuffer;
+   audioSource.connect(audioDestination);
+   stream=new MediaStream([...videoStream.getVideoTracks(),...audioDestination.stream.getAudioTracks()]);
+ }
+ const mimeChoices=["video/webm;codecs=vp8,opus","video/webm;codecs=vp8","video/webm"];
+ const mime=mimeChoices.find(type=>MediaRecorder.isTypeSupported(type));
+ if(!mime){stream.getTracks().forEach(t=>t.stop());throw new Error("Your browser does not support WebM video export. Update Chrome and try again.");}
+ let recorder;
+ try{recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1800000});}
+ catch(e){stream.getTracks().forEach(t=>t.stop());throw new Error("Could not start video encoder: "+e.message);}
+ const chunks=[];
+ recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const done=new Promise((resolve,reject)=>{recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));recorder.onerror=e=>reject(new Error(e.error?.message||"Video recording failed"));});
+ const style=$("videoStyle").value;
+ const colors=style==="Cinematic dark"?["#101326","#251d42"]:style==="Minimal pastel"?["#d9e8f3","#e9ddf4"]:style==="Clean medical education"?["#082b3a","#126b70"]:["#17143a","#553b91"];
+ function wrap(text,max){const words=String(text).split(/\s+/),lines=[];let line="";for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>max&&line){lines.push(line);line=word}else line=test;}if(line)lines.push(line);return lines;}
+ function draw(ms){
+   const idx=Math.min(scenes.length-1,Math.floor(ms/sceneMs)),sc=scenes[idx]||{},local=(ms%sceneMs)/sceneMs;
+   const g=ctx.createLinearGradient(0,0,720,1280);g.addColorStop(0,colors[0]);g.addColorStop(1,colors[1]);ctx.fillStyle=g;ctx.fillRect(0,0,720,1280);
+   ctx.globalAlpha=.15;ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(600,210+Math.sin(ms/800)*25,170,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+   ctx.fillStyle="#fff";ctx.font="700 27px system-ui";ctx.fillText("YOU AI STUDIO",48,78);
+   ctx.fillStyle="#a9e8e4";ctx.font="600 22px system-ui";ctx.fillText("SCENE "+(idx+1)+" / "+scenes.length,48,145);
+   ctx.fillStyle="#fff";ctx.font="800 52px system-ui";const lines=wrap(sc.text||sc.title||" ",620),lh=66,sy=580-lines.length*lh/2+Math.sin(local*Math.PI)*10;
+   lines.forEach((line,i)=>ctx.fillText(line,48,sy+i*lh));
+   ctx.fillStyle="#70e4dc";ctx.font="600 25px system-ui";ctx.fillText(String(sc.title||"").slice(0,38),48,950);
+   ctx.fillStyle="rgba(255,255,255,.25)";ctx.fillRect(48,1160,624,8);ctx.fillStyle="#70e4dc";ctx.fillRect(48,1160,624*((idx+local)/scenes.length),8);
+   ctx.fillStyle="#fff";ctx.font="500 20px system-ui";ctx.fillText("Follow for more",48,1210);
+ }
+ let frame=0;const total=Math.ceil(duration*fps);
+ $("videoStatus").textContent="Preparing video encoder…";
+ draw(0);
+ try{
+   recorder.start(1000);
+   if(audioSource)audioSource.start(0);
+   $("videoStatus").textContent="Rendering video… 0%";
+   await new Promise((resolve,reject)=>{
+     const tick=()=>{
+       try{
+         draw(frame/fps*1000);frame++;
+         if(frame<=total){$("videoStatus").textContent="Rendering video… "+Math.min(100,Math.round(frame/total*100))+"%";setTimeout(tick,1000/fps);}
+         else{if(recorder.state!=="inactive")recorder.stop();resolve();}
+       }catch(e){if(recorder.state!=="inactive")recorder.stop();reject(e);}
+     };tick();
+   });
+   const blob=await done;
+   if(!blob||blob.size<1000)throw new Error("Video file is empty. Try Chrome and reduce duration to 15 seconds.");
+   if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);
+   renderedVideoUrl=URL.createObjectURL(blob);
+   $("videoPreview").src=renderedVideoUrl;$("videoPreview").load();
+   $("downloadVideo").disabled=false;
+   $("videoStatus").textContent="Video ready · "+(blob.size/1024/1024).toFixed(1)+" MB · "+mime;
+ }finally{if(recorder&&recorder.state!=="inactive")recorder.stop();stream.getTracks().forEach(t=>t.stop());videoStream.getTracks().forEach(t=>t.stop());}
 }
 $("renderVideo").onclick=async()=>{try{const p=parseVideoScenes(JSON.stringify({script:$("videoScript").value,narration:videoNarration,scenes:JSON.parse($("videoScenes").value)}));await renderVideoNow(p.scenes,videoAudioBuffer);toast("Video rendered")}catch(e){$("videoStatus").textContent=e.message;toast(e.message)}};
 $("playNarration").onclick=async()=>{if(!videoAudioBuffer)return toast("Generate AI voice first");try{await videoAudioContext.resume();const src=videoAudioContext.createBufferSource();src.buffer=videoAudioBuffer;src.connect(videoAudioContext.destination);src.start()}catch(e){toast("Voice playback failed: "+e.message)}};
